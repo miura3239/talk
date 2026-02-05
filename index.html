@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ja" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ピッタリトーク - カスタムタイマー版</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    body { box-sizing: border-box; font-family: 'Zen Maru Gothic', sans-serif; overflow-x: hidden; }
+    .card-shadow { box-shadow: 0 10px 40px rgba(0,0,0,0.2); }
+    .btn-press:active { transform: scale(0.92); }
+    .player-active { background: #fb923c !important; color: white; transform: scale(1.1); box-shadow: 0 0 20px rgba(251,146,60,0.6); }
+    @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+    .shake-anim { animation: shake 0.1s ease-in-out infinite; }
+    @keyframes pop-up { 0% { transform: scale(0.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+    .pop-up { animation: pop-up 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+    .timer-critical { color: #ef4444; animation: shake 0.5s infinite; }
+  </style>
+ </head>
+ <body class="h-full m-0 p-0 bg-gradient-to-br from-amber-100 via-orange-50 to-pink-100">
+  <div id="app-wrapper" class="min-h-full w-full">
+    
+    <div id="main-screen" class="min-h-full flex flex-col items-center justify-center p-4">
+      <h1 class="text-5xl md:text-7xl font-black text-orange-500 mb-4" style="text-shadow: 4px 4px 0 #fff;">🎯 ピッタリトーク 🎯</h1>
+      
+      <div class="bg-white rounded-3xl p-8 max-w-md w-full card-shadow mb-6 text-center border-4 border-orange-200">
+        <label class="block text-orange-500 font-black text-xl mb-4">参加メンバーを追加！</label>
+        <div id="name-list" class="flex flex-wrap gap-2 mb-6 justify-center"></div>
+        <div class="flex gap-2 mb-8">
+          <input type="text" id="player-name-input" class="flex-1 border-4 border-orange-100 rounded-2xl p-4 font-bold outline-none focus:border-orange-400" placeholder="なまえ">
+          <button id="add-player-btn" class="bg-orange-500 text-white px-6 py-2 rounded-2xl font-black btn-press">追加</button>
+        </div>
+
+        <div class="border-t-2 border-orange-50 pt-6">
+          <label class="block text-orange-400 font-black text-sm mb-2">⏲️ そうだん時間（ふん）</label>
+          <div class="flex items-center justify-center gap-4">
+            <input type="number" id="timer-setting" class="w-24 border-4 border-orange-100 rounded-2xl p-3 font-black text-center text-2xl text-orange-500 outline-none focus:border-orange-400" value="2" min="1" max="10">
+            <span class="text-orange-500 font-black text-xl">分</span>
+          </div>
+        </div>
+      </div>
+      
+      <button id="start-btn" class="bg-gradient-to-r from-orange-400 to-pink-500 text-white text-3xl font-black py-5 px-16 rounded-full card-shadow btn-press opacity-50 transition-all" disabled> 🎮 スタート！ </button>
+    </div>
+
+    <div id="game-screen" class="min-h-full flex flex-col items-center p-4 hidden">
+      <div id="player-tabs" class="flex gap-2 overflow-x-auto w-full max-w-lg py-4 justify-center"></div>
+      <div class="bg-gradient-to-r from-purple-500 to-pink-500 rounded-3xl p-6 max-w-lg w-full card-shadow mb-8 text-white text-center">
+        <h2 id="current-topic" class="text-3xl font-black mb-4"></h2>
+        <div class="flex justify-between px-4 font-bold">
+          <span id="low-example" class="bg-black/20 p-2 rounded-lg text-sm"></span>
+          <span class="text-2xl">↔</span>
+          <span id="high-example" class="bg-black/20 p-2 rounded-lg text-sm"></span>
+        </div>
+      </div>
+      <div class="relative mb-8">
+        <div id="card-front" class="bg-gradient-to-br from-yellow-300 to-orange-400 rounded-[2rem] w-56 h-80 flex flex-col items-center justify-center card-shadow cursor-pointer transition-all hover:rotate-2">
+          <p class="text-white text-2xl font-black mb-4">タップして<br>めくる！</p><span class="text-7xl">🎁</span>
+        </div>
+        <div id="card-back" class="bg-white rounded-[2rem] w-56 h-80 flex flex-col items-center justify-center card-shadow hidden border-8 border-pink-400">
+          <p class="text-pink-500 font-black text-xl">あなたの数字</p>
+          <span id="player-number" class="text-9xl font-black text-orange-500"></span>
+          <div id="hint-bubble" class="mt-4 mx-4 p-3 bg-pink-50 rounded-xl text-pink-600 text-sm font-bold border-2 border-pink-100 text-center"></div>
+        </div>
+      </div>
+      <button id="confirm-btn" class="bg-green-500 text-white text-2xl font-black py-5 px-12 rounded-full card-shadow btn-press hidden">確認した！</button>
+    </div>
+
+    <div id="discuss-screen" class="min-h-full flex flex-col items-center justify-center p-4 hidden">
+      <h2 class="text-3xl font-black text-indigo-600 mb-2">🗣️ 話し合いタイム</h2>
+      <p class="text-gray-600 mb-8 font-bold text-center">数字を言わずに、ヒントを出し合おう！</p>
+      <div id="timer-display" class="text-9xl font-black text-orange-500 mb-12" style="text-shadow: 4px 4px 0 #fff;">00:00</div>
+      <button id="skip-discuss-btn" class="bg-indigo-600 text-white font-black py-5 px-12 rounded-full card-shadow btn-press text-2xl"> 💡 相談おわり！並べ替えへ </button>
+    </div>
+
+    <div id="sort-screen" class="min-h-full flex flex-col items-center p-4 hidden">
+      <div id="result-message" class="hidden fixed inset-0 z-50 flex items-center justify-center pointer-events-none">
+        <h2 class="text-7xl md:text-9xl font-black text-white drop-shadow-[0_10px_10px_rgba(0,0,0,0.5)] pop-up">おめでとう!!</h2>
+      </div>
+      <h2 class="text-3xl font-black text-orange-500 mb-4 font-black">小さい順に並べて！</h2>
+      <div id="sort-list" class="w-full max-w-sm flex flex-col gap-4 mb-10"></div>
+      <button id="show-answer-btn" class="bg-pink-500 text-white font-black py-5 px-16 rounded-full card-shadow btn-press text-2xl"> ✨ 答え合わせ！ ✨ </button>
+    </div>
+  </div>
+
+  <script>
+    const topics = [
+      { title: "テンションが上がるもの", low: "低：お茶漬け", high: "高：宝くじ当選", hints: ["うっすら", "にやける", "ガッツポーズ", "叫ぶ！"] },
+      { title: "かわいい動物", low: "低：ミミズ", high: "高：パンダ", hints: ["うーん", "ふつう", "かわいい", "天使！"] },
+      { title: "ほしいもの", low: "低：消しゴム", high: "高：遊園地貸切", hints: ["別に", "ほしい", "かなりほしい", "絶対！！"] }
+    ];
+
+    let players = [], currentPlayerIndex = 0, playersChecked = new Set();
+    let timerInterval = null, audioCtx = null, totalSeconds = 120;
+
+    const mainScreen = document.getElementById('main-screen'), gameScreen = document.getElementById('game-screen');
+    const discussScreen = document.getElementById('discuss-screen'), sortScreen = document.getElementById('sort-screen');
+    const cardFront = document.getElementById('card-front'), cardBack = document.getElementById('card-back'), confirmBtn = document.getElementById('confirm-btn');
+
+    function playSound(type) {
+      if (!audioCtx) audioCtx = new AudioContext();
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      if(type === 'win') { osc.frequency.setValueAtTime(523, 0); osc.frequency.exponentialRampToValueAtTime(1046, 0.3); }
+      else if(type === 'timeup') { osc.frequency.setValueAtTime(880, 0); osc.frequency.setValueAtTime(440, 0.2); }
+      else { osc.frequency.setValueAtTime(200, 0); osc.frequency.exponentialRampToValueAtTime(50, 0.3); }
+      gain.gain.setValueAtTime(0.1, 0); gain.gain.exponentialRampToValueAtTime(0.01, 0.3);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+    }
+
+    document.getElementById('add-player-btn').onclick = () => {
+      const name = document.getElementById('player-name-input').value.trim();
+      if (name) {
+        players.push({ name: name, number: Math.floor(Math.random() * 100) + 1 });
+        const chip = document.createElement('span');
+        chip.className = "bg-white text-orange-600 px-4 py-2 rounded-full font-bold shadow-sm border-2 border-orange-200";
+        chip.textContent = name;
+        document.getElementById('name-list').appendChild(chip);
+        document.getElementById('player-name-input').value = '';
+        document.getElementById('start-btn').disabled = false;
+        document.getElementById('start-btn').classList.remove('opacity-50');
+      }
+    };
+
+    document.getElementById('start-btn').onclick = () => {
+      totalSeconds = parseInt(document.getElementById('timer-setting').value) * 60;
+      mainScreen.classList.add('hidden'); gameScreen.classList.remove('hidden');
+      const t = topics[Math.floor(Math.random() * topics.length)];
+      document.getElementById('current-topic').textContent = t.title;
+      document.getElementById('low-example').textContent = t.low;
+      document.getElementById('high-example').textContent = t.high;
+      renderTabs();
+    };
+
+    function renderTabs() {
+      const tabs = document.getElementById('player-tabs'); tabs.innerHTML = '';
+      players.forEach((p, i) => {
+        const b = document.createElement('button');
+        b.className = `px-6 py-2 rounded-full font-black transition-all ${i === currentPlayerIndex ? 'player-active bg-orange-50' : 'bg-white text-orange-400 opacity-50'}`;
+        b.textContent = p.name;
+        tabs.appendChild(b);
+      });
+    }
+
+    cardFront.onclick = () => {
+      cardFront.classList.add('hidden'); cardBack.classList.remove('hidden'); confirmBtn.classList.remove('hidden');
+      const num = players[currentPlayerIndex].number;
+      document.getElementById('player-number').textContent = num;
+      const t = topics.find(x => x.title === document.getElementById('current-topic').textContent);
+      document.getElementById('hint-bubble').textContent = "💡 " + (num <= 25 ? t.hints[0] : num <= 50 ? t.hints[1] : num <= 75 ? t.hints[2] : t.hints[3]);
+    };
+
+    confirmBtn.onclick = () => {
+      playersChecked.add(currentPlayerIndex);
+      if (playersChecked.size < players.length) {
+        currentPlayerIndex++;
+        cardFront.classList.remove('hidden'); cardBack.classList.add('hidden'); confirmBtn.classList.add('hidden');
+        renderTabs();
+      } else {
+        startDiscussion();
+      }
+    };
+
+    function startDiscussion() {
+      gameScreen.classList.add('hidden'); discussScreen.classList.remove('hidden');
+      let timeLeft = totalSeconds;
+      const display = document.getElementById('timer-display');
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        const m = Math.floor(timeLeft / 60), s = timeLeft % 60;
+        display.textContent = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        if (timeLeft <= 10) display.classList.add('timer-critical');
+        if (timeLeft <= 0) { clearInterval(timerInterval); playSound('timeup'); goToSortScreen(); }
+      }, 1000);
+    }
+
+    document.getElementById('skip-discuss-btn').onclick = () => { clearInterval(timerInterval); goToSortScreen(); };
+
+    function goToSortScreen() {
+      discussScreen.classList.add('hidden'); sortScreen.classList.remove('hidden');
+      const list = document.getElementById('sort-list');
+      players.forEach((p, i) => {
+        const d = document.createElement('div');
+        d.className = 'bg-white p-6 rounded-2xl card-shadow flex justify-between items-center font-black text-xl cursor-move border-r-8 border-orange-400';
+        d.setAttribute('data-id', i); d.innerHTML = `<span>👤 ${p.name}</span><span class="text-orange-200 text-3xl">≡</span>`;
+        list.appendChild(d);
+      });
+      new Sortable(list, { animation: 150 });
+    }
+
+    document.getElementById('show-answer-btn').onclick = function() {
+      const list = document.getElementById('sort-list');
+      const order = Array.from(list.children).map(el => parseInt(el.getAttribute('data-id')));
+      const numbers = order.map(idx => players[idx].number);
+      const isCorrect = numbers.every((v, i) => i === 0 || v >= numbers[i-1]);
+      list.innerHTML = '';
+      order.forEach(idx => {
+        const p = players[idx];
+        const d = document.createElement('div');
+        d.className = `bg-white p-6 rounded-2xl card-shadow flex justify-between items-center font-black text-2xl mb-2 ${!isCorrect ? 'shake-anim border-red-500 border-4' : 'border-green-500 border-4'}`;
+        d.innerHTML = `<span>${p.name}</span><span class="text-4xl text-orange-600">${p.number}</span>`;
+        list.appendChild(d);
+      });
+      if (isCorrect) { playSound('win'); confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } }); document.getElementById('result-message').classList.remove('hidden'); }
+      else { playSound('lose'); }
+      this.textContent = "もう一度あそぶ！"; this.onclick = () => location.reload();
+    };
+  </script>
+ </body>
+</html>
